@@ -1,0 +1,436 @@
+
+<!DOCTYPE html>
+<html>
+	<head>
+		<meta http-equiv="Content-Type" content="text/html; charset=utf-8">
+		<title>reqparse: Go Coverage Report</title>
+		<style>
+			body {
+				background: black;
+				color: rgb(80, 80, 80);
+			}
+			body, pre, #legend span {
+				font-family: Menlo, monospace;
+				font-weight: bold;
+			}
+			#topbar {
+				background: black;
+				position: fixed;
+				top: 0; left: 0; right: 0;
+				height: 42px;
+				border-bottom: 1px solid rgb(80, 80, 80);
+			}
+			#content {
+				margin-top: 50px;
+			}
+			#nav, #legend {
+				float: left;
+				margin-left: 10px;
+			}
+			#legend {
+				margin-top: 12px;
+			}
+			#nav {
+				margin-top: 10px;
+			}
+			#legend span {
+				margin: 0 5px;
+			}
+			.cov0 { color: rgb(192, 0, 0) }
+.cov1 { color: rgb(128, 128, 128) }
+.cov2 { color: rgb(116, 140, 131) }
+.cov3 { color: rgb(104, 152, 134) }
+.cov4 { color: rgb(92, 164, 137) }
+.cov5 { color: rgb(80, 176, 140) }
+.cov6 { color: rgb(68, 188, 143) }
+.cov7 { color: rgb(56, 200, 146) }
+.cov8 { color: rgb(44, 212, 149) }
+.cov9 { color: rgb(32, 224, 152) }
+.cov10 { color: rgb(20, 236, 155) }
+
+		</style>
+	</head>
+	<body>
+		<div id="topbar">
+			<div id="nav">
+				<select id="files">
+				
+				<option value="file0">github.com/berk-karaal/reqparse/query.go (100.0%)</option>
+				
+				</select>
+			</div>
+			<div id="legend">
+				<span>not tracked</span>
+			
+				<span class="cov0">not covered</span>
+				<span class="cov8">covered</span>
+			
+			</div>
+		</div>
+		<div id="content">
+		
+		<pre class="file" id="file0" style="display: none">package reqparse
+
+import (
+        "errors"
+        "fmt"
+        "reflect"
+        "strconv"
+        "strings"
+)
+
+var (
+        ErrInvalidQueryTarget = errors.New( //nolint:revive
+                "target argument must be a non-nil pointer to a struct",
+        )
+        ErrInvalidQueryFieldType = errors.New("field type is not allowed for query parsing")
+        ErrQueryTagNotFound      = errors.New("query tag not found for struct field")
+)
+
+// QueryValidationError is the error type used by [ParseQuery] function when the passed query
+// parameters does not satisfy the validation rules of the struct.
+type QueryValidationError struct {
+        // FieldErrors contains errors for fields that have at least one error. Key is the query name of
+        // the field.
+        FieldErrors map[string][]string
+
+        // StructErrors contains struct level validation errors.
+        //
+        // INFO: This field is not implemented at the moment, so it will always be empty. When
+        // implemented, it will contain struct level validation errors.
+        StructErrors []string
+}
+
+func (e *QueryValidationError) Error() string <span class="cov8" title="1">{
+        var errText strings.Builder
+
+        errText.WriteString("Parsing query parameters failed.\nStruct Errors:\n")
+        for _, err := range e.StructErrors </span><span class="cov8" title="1">{ //nolint:wsl
+                errText.WriteString("\t" + err + "\n")
+        }</span>
+
+        <span class="cov8" title="1">errText.WriteString("Field Errors:\n")
+        for k, v := range e.FieldErrors </span><span class="cov8" title="1">{ //nolint:wsl
+                errText.WriteString("\t" + k + ":\n")
+
+                for _, err := range v </span><span class="cov8" title="1">{
+                        errText.WriteString("\t\t" + err + "\n")
+                }</span>
+        }
+
+        <span class="cov8" title="1">return errText.String()</span>
+}
+
+// ParseQueryOptions is the options type for [ParseQuery]. It will be used in the future for
+// adding custom validators to [ParseQuery] and other stuff.
+type ParseQueryOptions struct{}
+
+// ParseQuery parses query parameters into given struct.
+// If options are nil, default options are used.
+func ParseQuery(
+        queryParams map[string][]string,
+        target any,
+        opts *ParseQueryOptions,
+) error <span class="cov8" title="1">{
+        if opts == nil </span><span class="cov8" title="1">{
+                opts = &amp;ParseQueryOptions{} //nolint:ineffassign,wastedassign
+        }</span>
+
+        <span class="cov8" title="1">v := reflect.ValueOf(target)
+        if v.Kind() != reflect.Pointer || v.IsNil() || v.Elem().Kind() != reflect.Struct </span><span class="cov8" title="1">{
+                return ErrInvalidQueryTarget
+        }</span>
+
+        <span class="cov8" title="1">validationErrors := &amp;QueryValidationError{
+                FieldErrors:  make(map[string][]string),
+                StructErrors: make([]string, 0),
+        }
+
+        structElem := v.Elem()
+
+        for i := 0; i &lt; structElem.NumField(); i++ </span><span class="cov8" title="1">{
+                fieldv := structElem.Field(i)
+                structField := structElem.Type().Field(i)
+
+                if !isFieldTypeAllowedForQueryParsing(fieldv.Type()) </span><span class="cov8" title="1">{
+                        return fmt.Errorf(
+                                "%w: %s (%s)",
+                                ErrInvalidQueryFieldType,
+                                structField.Name,
+                                fieldv.Type(),
+                        )
+                }</span>
+
+                <span class="cov8" title="1">if err := populateStructFieldFromQuery(fieldv, structField, queryParams, validationErrors); err != nil </span><span class="cov8" title="1">{
+                        return err
+                }</span>
+        }
+
+        <span class="cov8" title="1">if len(validationErrors.StructErrors) &gt; 0 || len(validationErrors.FieldErrors) &gt; 0 </span><span class="cov8" title="1">{
+                return validationErrors
+        }</span>
+
+        <span class="cov8" title="1">return nil</span>
+}
+
+func isFieldTypeAllowedForQueryParsing(fieldType reflect.Type) bool <span class="cov8" title="1">{
+        switch fieldType.Kind() </span>{ //nolint:exhaustive
+        case reflect.String, reflect.Int, reflect.Float64, reflect.Bool:<span class="cov8" title="1">
+                return true</span>
+        case reflect.Slice:<span class="cov8" title="1">
+                switch fieldType.Elem().Kind() </span>{ //nolint:exhaustive
+                case reflect.String, reflect.Int, reflect.Float64, reflect.Bool:<span class="cov8" title="1">
+                        return true</span>
+                default:<span class="cov8" title="1">
+                        return false</span>
+                }
+        case reflect.Pointer:<span class="cov8" title="1">
+                switch fieldType.Elem().Kind() </span>{ //nolint:exhaustive
+                case reflect.String, reflect.Int, reflect.Float64, reflect.Bool:<span class="cov8" title="1">
+                        return true</span>
+                default:<span class="cov8" title="1">
+                        return false</span>
+                }
+        default:<span class="cov8" title="1">
+                return false</span>
+        }
+}
+
+// populateStructFieldFromQuery finds the associated query param for the struct field and sets the
+// field value accordingly. It handles default values, required fields, type casting and validation
+// errors.
+func populateStructFieldFromQuery( //nolint:cyclop,funlen
+        fieldv reflect.Value,
+        structField reflect.StructField,
+        queryParams map[string][]string,
+        validationErrors *QueryValidationError,
+) error <span class="cov8" title="1">{
+        fieldQueryKey, ok := structField.Tag.Lookup("query")
+        if !ok </span><span class="cov8" title="1">{
+                return fmt.Errorf("%w: %s", ErrQueryTagNotFound, structField.Name)
+        }</span>
+
+        <span class="cov8" title="1">values, ok := queryParams[fieldQueryKey]
+        if !ok </span><span class="cov8" title="1">{
+                fieldDefaultValue, ok := structField.Tag.Lookup("default")
+                if !ok </span><span class="cov8" title="1">{
+                        switch fieldv.Kind() </span>{ //nolint:exhaustive
+                        case reflect.Slice:<span class="cov8" title="1">
+                                // If default value is not specified for slice field which is not present in the
+                                // query params, set an empty slice.
+                                fieldv.Set(reflect.MakeSlice(fieldv.Type(), 0, 0))</span>
+                        case reflect.Pointer:<span class="cov8" title="1">
+                                // If default value is not specified for pointer field which is not present in the
+                                // query params, set nil.
+                                fieldv.Set(reflect.Zero(fieldv.Type()))</span>
+                        default:<span class="cov8" title="1">
+                                // If default value is not specified for other type of field which is not present in
+                                // the query params, add a validation error to indicate that the field is required.
+                                validationErrors.FieldErrors[fieldQueryKey] = append(
+                                        validationErrors.FieldErrors[fieldQueryKey], "field is required",
+                                )</span>
+                        }
+
+                        <span class="cov8" title="1">return nil</span>
+                }
+
+                <span class="cov8" title="1">if fieldv.Kind() == reflect.Slice </span><span class="cov8" title="1">{
+                        values = strings.Split(fieldDefaultValue, ",")
+                }</span> else<span class="cov8" title="1"> {
+                        values = []string{fieldDefaultValue}
+                }</span>
+        }
+
+        // Set the field value by the query values
+        <span class="cov8" title="1">structFieldKind := fieldv.Kind()
+        switch structFieldKind </span>{ //nolint:exhaustive
+        case reflect.Slice:<span class="cov8" title="1">
+                setSliceFieldValue(fieldv, values, fieldQueryKey, validationErrors)</span>
+
+        case reflect.Pointer:<span class="cov8" title="1">
+                setPointerFieldValue(fieldv, values, fieldQueryKey, validationErrors)</span>
+
+        case reflect.String:<span class="cov8" title="1">
+                fieldv.SetString(values[0])</span>
+
+        case reflect.Int:<span class="cov8" title="1">
+                i, err := strconv.Atoi(values[0])
+                if err != nil </span><span class="cov8" title="1">{
+                        validationErrors.FieldErrors[fieldQueryKey] = append(
+                                validationErrors.FieldErrors[fieldQueryKey], "must be a valid integer",
+                        )
+                        break</span>
+                }
+
+                <span class="cov8" title="1">fieldv.SetInt(int64(i))</span>
+
+        case reflect.Float64:<span class="cov8" title="1">
+                f, err := strconv.ParseFloat(values[0], 64)
+                if err != nil </span><span class="cov8" title="1">{
+                        validationErrors.FieldErrors[fieldQueryKey] = append(
+                                validationErrors.FieldErrors[fieldQueryKey], "must be a valid float",
+                        )
+                        break</span>
+                }
+
+                <span class="cov8" title="1">fieldv.SetFloat(f)</span>
+
+        case reflect.Bool:<span class="cov8" title="1">
+                b, err := strconv.ParseBool(values[0])
+                if err != nil </span><span class="cov8" title="1">{
+                        validationErrors.FieldErrors[fieldQueryKey] = append(
+                                validationErrors.FieldErrors[fieldQueryKey], "must be a valid boolean",
+                        )
+                        break</span>
+                }
+
+                <span class="cov8" title="1">fieldv.SetBool(b)</span>
+        }
+
+        <span class="cov8" title="1">return nil</span>
+}
+
+func setSliceFieldValue( //nolint:cyclop
+        fieldv reflect.Value,
+        values []string,
+        fieldQueryKey string,
+        validationErrors *QueryValidationError,
+) <span class="cov8" title="1">{
+        sliceElementKind := fieldv.Type().Elem().Kind()
+
+        switch sliceElementKind </span>{ //nolint:exhaustive
+        case reflect.String:<span class="cov8" title="1">
+                fieldv.Set(reflect.ValueOf(values))</span>
+
+        case reflect.Int:<span class="cov8" title="1">
+                newSlice := make([]int, len(values))
+                for i, v := range values </span><span class="cov8" title="1">{
+                        intValue, err := strconv.Atoi(v)
+                        if err != nil </span><span class="cov8" title="1">{
+                                validationErrors.FieldErrors[fieldQueryKey] = append(
+                                        validationErrors.FieldErrors[fieldQueryKey],
+                                        "(Index: "+strconv.Itoa(i)+") must be a valid integer",
+                                )
+                        }</span>
+
+                        <span class="cov8" title="1">newSlice[i] = intValue</span>
+                }
+
+                <span class="cov8" title="1">fieldv.Set(reflect.ValueOf(newSlice))</span>
+
+        case reflect.Float64:<span class="cov8" title="1">
+                newSlice := make([]float64, len(values))
+                for i, v := range values </span><span class="cov8" title="1">{
+                        floatValue, err := strconv.ParseFloat(v, 64)
+                        if err != nil </span><span class="cov8" title="1">{
+                                validationErrors.FieldErrors[fieldQueryKey] = append(
+                                        validationErrors.FieldErrors[fieldQueryKey],
+                                        "(Index: "+strconv.Itoa(i)+") must be a valid float",
+                                )
+                        }</span>
+
+                        <span class="cov8" title="1">newSlice[i] = floatValue</span>
+                }
+
+                <span class="cov8" title="1">fieldv.Set(reflect.ValueOf(newSlice))</span>
+
+        case reflect.Bool:<span class="cov8" title="1">
+                newSlice := make([]bool, len(values))
+                for i, v := range values </span><span class="cov8" title="1">{
+                        boolValue, err := strconv.ParseBool(v)
+                        if err != nil </span><span class="cov8" title="1">{
+                                validationErrors.FieldErrors[fieldQueryKey] = append(
+                                        validationErrors.FieldErrors[fieldQueryKey],
+                                        "(Index: "+strconv.Itoa(i)+") must be a valid boolean",
+                                )
+                        }</span>
+
+                        <span class="cov8" title="1">newSlice[i] = boolValue</span>
+                }
+
+                <span class="cov8" title="1">fieldv.Set(reflect.ValueOf(newSlice))</span>
+        }
+}
+
+func setPointerFieldValue(
+        fieldv reflect.Value,
+        values []string,
+        fieldQueryKey string,
+        validationErrors *QueryValidationError,
+) <span class="cov8" title="1">{
+        pointerElementKind := fieldv.Type().Elem().Kind()
+
+        switch pointerElementKind </span>{ //nolint:exhaustive
+        case reflect.String:<span class="cov8" title="1">
+                fieldv.Set(reflect.New(fieldv.Type().Elem()))
+                fieldv.Elem().SetString(values[0])</span>
+
+        case reflect.Int:<span class="cov8" title="1">
+                i, err := strconv.Atoi(values[0])
+                if err != nil </span><span class="cov8" title="1">{
+                        validationErrors.FieldErrors[fieldQueryKey] = append(
+                                validationErrors.FieldErrors[fieldQueryKey], "must be a valid integer",
+                        )
+                        return
+                }</span>
+
+                <span class="cov8" title="1">fieldv.Set(reflect.New(fieldv.Type().Elem()))
+                fieldv.Elem().SetInt(int64(i))</span>
+
+        case reflect.Float64:<span class="cov8" title="1">
+                f, err := strconv.ParseFloat(values[0], 64)
+                if err != nil </span><span class="cov8" title="1">{
+                        validationErrors.FieldErrors[fieldQueryKey] = append(
+                                validationErrors.FieldErrors[fieldQueryKey], "must be a valid float",
+                        )
+                        return
+                }</span>
+
+                <span class="cov8" title="1">fieldv.Set(reflect.New(fieldv.Type().Elem()))
+                fieldv.Elem().SetFloat(f)</span>
+
+        case reflect.Bool:<span class="cov8" title="1">
+                b, err := strconv.ParseBool(values[0])
+                if err != nil </span><span class="cov8" title="1">{
+                        validationErrors.FieldErrors[fieldQueryKey] = append(
+                                validationErrors.FieldErrors[fieldQueryKey], "must be a valid boolean",
+                        )
+                        return
+                }</span>
+
+                <span class="cov8" title="1">fieldv.Set(reflect.New(fieldv.Type().Elem()))
+                fieldv.Elem().SetBool(b)</span>
+        }
+}
+</pre>
+		
+		</div>
+	</body>
+	<script>
+	(function() {
+		var files = document.getElementById('files');
+		var visible;
+		files.addEventListener('change', onChange, false);
+		function select(part) {
+			if (visible)
+				visible.style.display = 'none';
+			visible = document.getElementById(part);
+			if (!visible)
+				return;
+			files.value = part;
+			visible.style.display = 'block';
+			location.hash = part;
+		}
+		function onChange() {
+			select(files.value);
+			window.scrollTo(0, 0);
+		}
+		if (location.hash != "") {
+			select(location.hash.substr(1));
+		}
+		if (!visible) {
+			select("file0");
+		}
+	})();
+	</script>
+</html>
